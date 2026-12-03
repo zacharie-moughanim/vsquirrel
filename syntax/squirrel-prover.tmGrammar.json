@@ -105,7 +105,7 @@
       "name": "keyword.declaration.lemma.squirrel-prover"
     },
     "declaration_general_keyword": {
-      "match": "(type|name|abstract|op|where|inductive|game)\\b",
+      "match": "(type|name|abstract|op|where|inductive|game|oracle)\\b",
       "name": "keyword.declaration.squirrel-prover"
     },
     "declaration_crypto_keywords": {
