@@ -1,5 +1,9 @@
 # Change Log
 
+## []
+
+- Fix fatal bug 'Received response while no command sent' resulting in a desynchronization between visual proof state in the editor and actual proof state within the squirrel instance.
+
 ## [0.8.0]
 - Update grammar for syntax highlighting.
 - Fix bug with error highlighting: before, if two consecutive `nextProof` (e.g. on an `include` command) resulted in first an error, and then a valid command, highlighting of error stayed.
