@@ -182,7 +182,6 @@ export class LSPHandle {
     }
 
     proofState.commandResponseReceived(
-      objRcvd, // TODO for debug, for now, replace afterwards
       Object.hasOwn(objRcvd, "moveCursor"),
       Object.hasOwn(objRcvd, "resetResponses"),
       Object.hasOwn(objRcvd, "continuing"),

@@ -14,9 +14,6 @@ import {
 } from './documentNavigation';
 import { error } from 'node:console';
 
-const DEBUG_PANIC_RECV_NO_SENT = true; // TODO remove
-var idMsg : number = 1; // TODO remove
-
 /// PROOFS STATE
 
 // Position of the beginning of the document, of the last point requested to be processed, and of the last point where the proof was processed.
@@ -503,10 +500,6 @@ export class SquirrelDocumentProofState {
 				vscode.window.showErrorMessage(errorMsg);
 			} else {
 				const nextCommand : string = mayNextCommand.command;
-				if (DEBUG_PANIC_RECV_NO_SENT) {
-					idMsg += 1;
-					this.logError(`id:${idMsg - 1} cmd:\n${nextCommand}\n`);
-				}
 				this.send({method: "pysquirrellsp/proofCommand", proofCommand: nextCommand, documentId: this.editor.document.fileName});
 				if (this.highlightAbort && this.highlightAdmit) {
 					let mayAdmitAbortRanges : vscode.Range[][] = substringSearchWithPosition(nextCommand, mayNextCommand.startPos, ["admit", "Abort"]);
@@ -576,11 +569,11 @@ export class SquirrelDocumentProofState {
 	 * Basically, it displays visually that the command was processed.
 	 * @param error whether the response indicated that an error occured during command processing.²a
 	 */
-	public proofCommandResponseReceived(objRecvdForDebug : any, error : boolean = false, moveCursor : boolean = false) : void {
+	public proofCommandResponseReceived(error : boolean = false, moveCursor : boolean = false) : void {
 		const mayCorrespondingCommand : [vscode.Position, [vscode.Range[], vscode.Range[]]] | number | undefined = this.commandSentToLSP;
 		if (mayCorrespondingCommand === undefined) {
 			let errorMsg : string = "PANIC. Received response to a command while no command was sent. Please report.";
-			this.logError(errorMsg + `${JSON.stringify(objRecvdForDebug)}`);
+			this.logError(errorMsg);
 			vscode.window.showErrorMessage(errorMsg);
 			return;
 		}
@@ -622,7 +615,6 @@ export class SquirrelDocumentProofState {
 	}
 
 	public commandResponseReceived(
-		objRecvdForDebug : any,
 		moveCursor : boolean,
 		resetResponses : boolean,
 		continuing : boolean,
@@ -639,7 +631,7 @@ export class SquirrelDocumentProofState {
 			this.proofStateMain.push(this.squirrelAsHTML(payload));
 			if (!continuing) { // If this is the last message corresponding to a given command
 				if (!startSquirrel) {
-					this.proofCommandResponseReceived(objRecvdForDebug, /*error = */undefined, /*moveCursor = */moveCursor);
+					this.proofCommandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
 				}
 				this.refreshHighlights();
 				this.updateProofStateInWebview();
@@ -650,13 +642,13 @@ export class SquirrelDocumentProofState {
 			if (!continuing) {
 				if (commandFailed) {
 					if (!startSquirrel) {
-						this.proofCommandResponseReceived(objRecvdForDebug, /*error = */true, /*moveCursor = */moveCursor);
+						this.proofCommandResponseReceived(/*error = */true, /*moveCursor = */moveCursor);
 					}
 					this.refreshHighlights();
 					this.updateProofStateInWebview();
 				} else {
 					if (!startSquirrel) {
-						this.proofCommandResponseReceived(objRecvdForDebug, /*error = */undefined, /*moveCursor = */moveCursor);
+						this.proofCommandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
 					}
 					this.refreshHighlights();
 					this.updateProofStateInWebview();
