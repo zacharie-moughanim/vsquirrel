@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+var ConvertANSIToHTML = require('ansi-to-html');
 import { string_of_position, string_of_positions, unpack } from './utils';
 import {
 	nextCharacterPosition,
@@ -11,6 +12,10 @@ import {
 	getRangeOfChunkWithin,
 	substringSearchWithPosition
 } from './documentNavigation';
+import { error } from 'node:console';
+
+const DEBUG_PANIC_RECV_NO_SENT = true; // TODO remove
+var idMsg : number = 1; // TODO remove
 
 /// PROOFS STATE
 
@@ -61,6 +66,9 @@ class commandBuffer { // TODO implement a more efficient queue
 }
 
 export class SquirrelDocumentProofState {
+	// HTML management
+  private ANSItoHTMLConverter;
+  private foregroundWebviewColor : string;
 	// Panels: editor & proof panel
 	editor : vscode.TextEditor;
 	proofPanel : vscode.WebviewPanel;
@@ -78,11 +86,6 @@ export class SquirrelDocumentProofState {
 	abortRanges : vscode.Range[];
 	highlightAdmit : boolean;
 	highlightAbort : boolean;
-	/**
-	 * Whether a command was sent to the LSP server and we're waiting for a response.
-	 * INVARIANT: waitingForProofProcessing === (commandSentToLSP !== undefined)
-	 */
-	waitingForProofProcessing : boolean;
 	/** List of command that are waiting to be processed (e.g. after an interpretToPosition) */
 	commandsWaitingQueue : commandBuffer;
 	/** The command sent to LSP server for which no response has been received yet, if any.
@@ -116,10 +119,16 @@ export class SquirrelDocumentProofState {
 		mayHighlightAdmit : boolean | undefined = true,
 		mayHighlightAbort : boolean | undefined = true,
 		rulerLaneHighlighting : boolean | undefined = true,
-		waitingForProofProcessing = false,
 		endPos : vscode.Position = new vscode.Position(0, 0),
 		lastProcessedPos = new vscode.Position(0, 0)
 	) {
+    this.foregroundWebviewColor = "#FFF";
+    this.ANSItoHTMLConverter = new ConvertANSIToHTML({
+      fg: this.foregroundWebviewColor,
+      newline: true,
+      escapeXML: true
+    });
+
 		this.editor = editor;
 		this.proofPanel = proofPanel;
 
@@ -128,7 +137,6 @@ export class SquirrelDocumentProofState {
 
 		this.endProofPosition = endPos;
 		this.lastProcessedProofPosition = lastProcessedPos;
-		this.waitingForProofProcessing = waitingForProofProcessing;
 		this.lastProcessedProofPositionHistoric = [this.lastProcessedProofPosition];
 		this.admitRanges = [];
 		this.abortRanges = [];
@@ -204,7 +212,11 @@ export class SquirrelDocumentProofState {
     this.logError = logErrorHandle;
 	}
 
-	// positions setters and modifiers.
+	/**  */
+	private waitingForProofProcessing() : boolean {
+		return (this.commandSentToLSP !== undefined);
+	}
+	/// Positions setters and modifiers.
 
 	public refreshEndProofPosition() {
 		if (this.lastErrorProofPosition === undefined) {
@@ -212,7 +224,9 @@ export class SquirrelDocumentProofState {
 				this.endProofPosition = this.lastProcessedProofPosition;
 			} else {
 				if (this.lastProcessingProofPosition.isBefore(this.lastProcessedProofPosition)) {
-					this.logError("Invariant on positions not respected: lastProcessedProofPosition ≮ lastProcessingProofPosition. Please report.");
+					let errorMsg : string = "PANIC. Invariant on positions not respected: lastProcessedProofPosition ≮ lastProcessingProofPosition. Please report.";
+					this.logError(errorMsg);
+					vscode.window.showErrorMessage(errorMsg);
 					this.endProofPosition = this.lastProcessedProofPosition;
 				} else {
 					this.endProofPosition = this.lastProcessingProofPosition;
@@ -220,10 +234,14 @@ export class SquirrelDocumentProofState {
 			}
 		} else {
 			if (this.lastProcessingProofPosition !== undefined) {
-				this.logError("PANIC invariant on positions not respected: lastProcessingProofPosition is undefined. Please report.");
+				let errorMsg : string = "PANIC. invariant on positions not respected: lastProcessingProofPosition is undefined. Please report.";
+				this.logError(errorMsg);
+				vscode.window.showErrorMessage(errorMsg);
 			} else {
 				if (this.lastErrorProofPosition.isBefore(this.lastProcessedProofPosition)) {
-					this.logError("PANIC invariant on positions not respected: lastProcessedProofPosition ≮ lastErrorProofPosition. Please report.");
+				let errorMsg : string = "PANIC. invariant on positions not respected: lastProcessedProofPosition ≮ lastErrorProofPosition. Please report.";
+					this.logError(errorMsg);
+					vscode.window.showErrorMessage(errorMsg);
 					this.endProofPosition = this.lastProcessedProofPosition;
 				} else {
 					this.endProofPosition = this.lastErrorProofPosition;
@@ -270,7 +288,9 @@ export class SquirrelDocumentProofState {
 			this.lastProcessedProofPositionHistoric.pop();
 			const posToRestore = this.lastProcessedProofPositionHistoric.at(-1);
 			if (posToRestore === undefined) {
-				vscode.window.showErrorMessage("panic. not supposed to happen because we're in the else branch of the condition above.");
+				let errorMsg : string = "PANIC. This is supposed to be deadcode, internally useful for typing. Please report.";
+				this.logError(errorMsg);
+				vscode.window.showErrorMessage(errorMsg);
 			} else {
 				this.lastProcessedProofPosition = posToRestore; // Correct even if .at returns [undefined]
 				// Removing abort and admit ranges occurring after the new `lastProcessedProofPosition`
@@ -290,7 +310,9 @@ export class SquirrelDocumentProofState {
 	 */
 	public undoPositions() {
 		if (this.lastProcessingProofPosition !== undefined) {
-			this.logError("PANIC. Trying to undo positions while a command is in processing.");
+			let errorMsg : string = "PANIC. Trying to undo positions while a command is in processing. Please Report.";
+			this.logError(errorMsg);
+			vscode.window.showErrorMessage(errorMsg);
 		} else {
 			if (this.endProofPosition === this.lastProcessedProofPosition) {
 				this.undoLastProcessedProofPosition();
@@ -299,7 +321,9 @@ export class SquirrelDocumentProofState {
 				this.lastErrorProofPosition = undefined;
 				this.endProofPosition = this.lastProcessedProofPosition;
 			} else {
-				this.logError("PANIC. Invariant on positions is false.");
+				let errorMsg : string = "PANIC. Invariant on positions is not respected. Please Report.";
+				this.logError(errorMsg);
+				vscode.window.showErrorMessage(errorMsg);
 			}
 		}
 	}
@@ -344,7 +368,38 @@ export class SquirrelDocumentProofState {
 		this.editor.setDecorations(this.decorationAdmitProof, this.admitRanges);
 	}
 
-	/// Returns proof states in an HTML page, adapted to display in a webview.
+	/// Proof panel display
+
+	/** Convert Squirrel's output to text suitable for HTML display */
+	private squirrelAsHTML(body : string) : string {
+		// Updating default font color to active theme
+		if (
+					(vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light
+			|| vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrastLight)
+			&& (this.foregroundWebviewColor === "#FFF")
+		) {
+			this.foregroundWebviewColor = "#000";
+			this.ANSItoHTMLConverter = new ConvertANSIToHTML({
+				fg: this.foregroundWebviewColor,
+				newline: true,
+				escapeXML: true
+			});
+		} else if (
+				(vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
+			|| vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast)
+			&& (this.foregroundWebviewColor === "#000")
+		) {
+			this.foregroundWebviewColor = "#FFF";
+			this.ANSItoHTMLConverter = new ConvertANSIToHTML({
+				fg: this.foregroundWebviewColor,
+				newline: true,
+				escapeXML: true
+			});
+		}
+		return this.ANSItoHTMLConverter.toHtml(body);
+	}
+
+	/** Display current proof state in the webview panel. */
 	public updateProofStateInWebview() : void {
 		let HTMLProofStateResponses : string = "";
 		let HTMLProofMain : string = "";
@@ -431,22 +486,28 @@ export class SquirrelDocumentProofState {
 		</html>`;
 	}
 
-	/// PROOF COMMANDS
+	/// Sending commands to LSP
 
 	/** `processNextWaitingCommand()` sends to LSP the next command in `commandsWaitingQueue` if any, and marks it 
 	 * as the command for which an answer from the LSP is expected.
 	 */
 	private processNextWaitingCommand() {
 		if (this.commandsWaitingQueue.isEmpty()) {
+			// No next command to process
 			this.commandSentToLSP = undefined;
 		} else {
 			const mayNextCommand : commandWaitingForProcessingData | undefined = this.commandsWaitingQueue.dequeue();
 			if (mayNextCommand === undefined) {
-				this.logError("PANIC.");
+				let errorMsg : string = "PANIC. Internal error. Please report.";
+				this.logError(errorMsg);
+				vscode.window.showErrorMessage(errorMsg);
 			} else {
 				const nextCommand : string = mayNextCommand.command;
+				if (DEBUG_PANIC_RECV_NO_SENT) {
+					idMsg += 1;
+					this.logError(`id:${idMsg - 1} cmd:\n${nextCommand}\n`);
+				}
 				this.send({method: "pysquirrellsp/proofCommand", proofCommand: nextCommand, documentId: this.editor.document.fileName});
-				this.waitingForProofProcessing = true;
 				if (this.highlightAbort && this.highlightAdmit) {
 					let mayAdmitAbortRanges : vscode.Range[][] = substringSearchWithPosition(nextCommand, mayNextCommand.startPos, ["admit", "Abort"]);
 					let admitAbortRanges : [vscode.Range[], vscode.Range[]] = [unpack(mayAdmitAbortRanges.at(0), []), unpack(mayAdmitAbortRanges.at(1), [])];
@@ -466,71 +527,17 @@ export class SquirrelDocumentProofState {
 		}
 	}
 
-	/**
-	 * `commandResponseReceived(error, moveCursor)` manages a received response for a sent command.
-	 * Basically, it displays visually that the command was processed.
-	 * @param error whether the response indicated that an error occured during command processing.²a
+	/** `processCommands(commands)` adds all `commands` to the queue of command to process and sends the first of them to the LSP.
+	 * The following ones will then be sent progressively, as responses from the LSP are received (see `proofCommandResponseReceived`).
 	 */
-	public commandResponseReceived(error : boolean = false, moveCursor : boolean = false) {
-		// if (DEBUG_MODE) {
-		// 	debugChannel.appendLine(`BEFORE: lastProcessed: ${string_of_position(this.lastProcessedProofPosition)} ||| historic: ${string_of_positions(this.lastProcessedProofPositionHistoric)}\nlastProcessing: ${string_of_position(this.lastProcessingProofPosition)}\nlastError: ${string_of_position(this.lastErrorProofPosition)}\nend: ${string_of_position(this.endProofPosition)}`);
-		// }
-		const mayCorrespondingCommand : [vscode.Position, [vscode.Range[], vscode.Range[]]] | number | undefined = this.commandSentToLSP;
-		if (mayCorrespondingCommand === undefined) {
-			this.logError("Panic. Received response to a command while no command was sent.");
-		} else {
-			const correspondingCommand : [vscode.Position, [vscode.Range[], vscode.Range[]]] | number = mayCorrespondingCommand;
-			if (typeof correspondingCommand === "number") {
-				// Data is a number, corresponding to an `undo` command.
-				// We (visually) undo nUndos commands: update positions and move cursor to new end position.
-				let nUndos : number = correspondingCommand;
-				for (let i = 0; i < nUndos; ++i) {
-					this.undoPositions();
-				}
-				if (moveCursor) {
-					this.moveCursorToEnd();
-				}
-			} else {
-				// Data corresponds to a command
-				let [newLastPos, [admitRanges, abortRanges]] = correspondingCommand;
-				// If no command is in processing anymore, we unhighlight everything with the corresponding decoration.
-				if (this.commandsWaitingQueue.isEmpty()) {
-					this.updateLastProcessingProofPosition(undefined);
-				}
-				if (error) {
-					this.updateLastErrorProofPosition(newLastPos);
-					this.updateLastProcessingProofPosition(undefined);
-					this.commandsWaitingQueue.clear();
-					// Move cursor to the end of processing proof, and scroll if needed
-					this.moveCursorToEnd();
-				} else {
-					if (this.lastErrorProofPosition !== undefined) {
-						this.updateLastErrorProofPosition(undefined);
-					}
-					this.updateLastProcessedProofPosition(newLastPos);
-					this.addAdmitRanges(admitRanges);
-					this.addAbortRanges(abortRanges);
-				}
-			}
-			this.waitingForProofProcessing = false;
-			// If there are still command waiting to be processed, we process the next one.
-			this.processNextWaitingCommand();
-		}
-		// if (DEBUG_MODE) {
-		// 	debugChannel.appendLine(`AFTER: lastProcessed: ${string_of_position(this.lastProcessedProofPosition)} ||| historic: ${string_of_positions(this.lastProcessedProofPositionHistoric)}\nlastProcessing: ${string_of_position(this.lastProcessingProofPosition)}\nlastError: ${string_of_position(this.lastErrorProofPosition)}\nend: ${string_of_position(this.endProofPosition)}`);
-		// }
-	}
-
-	/** `processCommands(commands)` sends to LSP server each command in `commands`, it updates the positions and the highlighting. */
 	private processCommands(commands : [string, vscode.Range][]) {
 		for (let [cmd, range] of commands) {
 			this.commandsWaitingQueue.enqueue(new commandWaitingForProcessingData(cmd, range.start, range.end));
 			this.updateLastProcessingProofPosition(range.end);
 		}
-		const previouslyWaitingForProofProcessing : boolean = this.waitingForProofProcessing;
+		const previouslyWaitingForProofProcessing : boolean = this.waitingForProofProcessing();
 		const lastCmd : [string, vscode.Range] | undefined = commands.at(-1);
 		if (lastCmd !== undefined) { // If there is at least one command to process
-			this.waitingForProofProcessing = true;
 			// Visual update of proof in processing
 			this.refreshHighlights();
 			this.moveCursorToEnd();
@@ -541,10 +548,129 @@ export class SquirrelDocumentProofState {
 		}
 	}
 
+	/**
+	 * undoCommands(n, moveCursor) undo some commands.
+	 * @param [n=1] the number of commands to undo.
+	 * @param [moveCursor=true] whether to move the cursor to the new last processed point. Typically when modifying in the processed section, we don't want to move the cursor.
+	 */
+	private undoCommands(n : number = 1, moveCursor : boolean = true) {
+		if (this.commandSentToLSP !== undefined) { // Is actually a double-check, each call already ensures beforehand that this.waitingForProcessing is false
+			let errorMsg : string = "PANIC. `undoCommands` has been called while a command is currently sending to LSP. Please report.";
+			this.logError(errorMsg);
+			vscode.window.showErrorMessage(errorMsg);
+		} else {
+			this.commandSentToLSP = n;
+			let msg : any = {method:"pysquirrellsp/proofCommand", proofCommand: `undo ${n}.`, documentId: this.editor.document.fileName};
+			if (moveCursor) {
+				msg = {method:"pysquirrellsp/proofCommand", proofCommand: `undo ${n}.`, documentId: this.editor.document.fileName, moveCursor: moveCursor};
+			}
+			this.send(msg);
+			this.commandsWaitingQueue.clear();
+		}
+	}
+
+	/// Receiving answers from LSP
+
+	/**
+	 * `proofCommandResponseReceived(error, moveCursor)` manages a received response for a sent command.
+	 * Basically, it displays visually that the command was processed.
+	 * @param error whether the response indicated that an error occured during command processing.²a
+	 */
+	public proofCommandResponseReceived(objRecvdForDebug : any, error : boolean = false, moveCursor : boolean = false) : void {
+		const mayCorrespondingCommand : [vscode.Position, [vscode.Range[], vscode.Range[]]] | number | undefined = this.commandSentToLSP;
+		if (mayCorrespondingCommand === undefined) {
+			let errorMsg : string = "PANIC. Received response to a command while no command was sent. Please report.";
+			this.logError(errorMsg + `${JSON.stringify(objRecvdForDebug)}`);
+			vscode.window.showErrorMessage(errorMsg);
+			return;
+		}
+		const correspondingCommand : [vscode.Position, [vscode.Range[], vscode.Range[]]] | number = mayCorrespondingCommand;
+		if (typeof correspondingCommand === "number") {
+			// Data is a number, corresponding to an `undo` command.
+			// We (visually) undo nUndos commands: update positions and move cursor to new end position.
+			let nUndos : number = correspondingCommand;
+			for (let i = 0; i < nUndos; ++i) {
+				this.undoPositions();
+			}
+			if (moveCursor) {
+				this.moveCursorToEnd();
+			}
+		} else {
+			// Data corresponds to a command
+			let [newLastPos, [admitRanges, abortRanges]] = correspondingCommand;
+			// If no command is in processing anymore, we unhighlight everything with the corresponding decoration.
+			if (this.commandsWaitingQueue.isEmpty()) {
+				this.updateLastProcessingProofPosition(undefined);
+			}
+			if (error) {
+				this.updateLastErrorProofPosition(newLastPos);
+				this.updateLastProcessingProofPosition(undefined);
+				this.commandsWaitingQueue.clear();
+				// Move cursor to the end of processing proof, and scroll if needed
+				this.moveCursorToEnd();
+			} else {
+				if (this.lastErrorProofPosition !== undefined) {
+					this.updateLastErrorProofPosition(undefined);
+				}
+				this.updateLastProcessedProofPosition(newLastPos);
+				this.addAdmitRanges(admitRanges);
+				this.addAbortRanges(abortRanges);
+			}
+		}
+		// If there are still command waiting to be processed, we process the next one.
+		this.processNextWaitingCommand();
+	}
+
+	public commandResponseReceived(
+		objRecvdForDebug : any,
+		moveCursor : boolean,
+		resetResponses : boolean,
+		continuing : boolean,
+		startSquirrel : boolean,
+		commandFailed : boolean,
+		payload : string,
+		kind : string
+	) {
+		if (resetResponses) {
+			this.proofStateResponses = [];
+		}
+		if (kind === "goal") {
+			this.proofStateMain = [];
+			this.proofStateMain.push(this.squirrelAsHTML(payload));
+			if (!continuing) { // If this is the last message corresponding to a given command
+				if (!startSquirrel) {
+					this.proofCommandResponseReceived(objRecvdForDebug, /*error = */undefined, /*moveCursor = */moveCursor);
+				}
+				this.refreshHighlights();
+				this.updateProofStateInWebview();
+			}
+		} else {
+			// Display squirrel's response on proof panel
+			this.proofStateResponses.push([kind, this.squirrelAsHTML(payload)]);
+			if (!continuing) {
+				if (commandFailed) {
+					if (!startSquirrel) {
+						this.proofCommandResponseReceived(objRecvdForDebug, /*error = */true, /*moveCursor = */moveCursor);
+					}
+					this.refreshHighlights();
+					this.updateProofStateInWebview();
+				} else {
+					if (!startSquirrel) {
+						this.proofCommandResponseReceived(objRecvdForDebug, /*error = */undefined, /*moveCursor = */moveCursor);
+					}
+					this.refreshHighlights();
+					this.updateProofStateInWebview();
+				}
+			}
+		}
+	}
+
+	/// User-level operations
+
 	/** nextProof() sends to the LSP server the command between [this.lastProcessedProofPosition] and the position of the next dot (out of comment).
 	 */
 	public nextProof() {
-		if (this.waitingForProofProcessing) {
+		if (this.commandSentToLSP !== undefined) {
 			// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
 			vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
 		} else {
@@ -569,30 +695,10 @@ export class SquirrelDocumentProofState {
 	}
 
 	/**
-	 * undoCommands(n, moveCursor) undo some commands.
-	 * @param [n=1] the number of commands to undo.
-	 * @param [moveCursor=true] whether to move the cursor to the new last processed point. Typically when modifying in the processed section, we don't want to move the cursor.
-	 */
-	private undoCommands(n : number = 1, moveCursor : boolean = true) {
-		if (this.waitingForProofProcessing) { // Is actually a double-check, each call already ensures beforehand that this.waitingForProcessing is false
-			this.logError("PANIC. `undoCommands` has been called while `waitingForProofProcessing` is `true`");
-		} else {
-			this.waitingForProofProcessing = true;
-			this.commandSentToLSP = n;
-			let msg : any = {method:"pysquirrellsp/proofCommand", proofCommand: `undo ${n}.`, documentId: this.editor.document.fileName};
-			if (moveCursor) {
-				msg = {method:"pysquirrellsp/proofCommand", proofCommand: `undo ${n}.`, documentId: this.editor.document.fileName, moveCursor: moveCursor};
-			}
-			this.send(msg);
-			this.commandsWaitingQueue.clear();
-		}
-	}
-
-	/**
 	 * undo last command.
 	 */
 	public undoProof() {
-		if (this.waitingForProofProcessing) {
+		if (this.commandSentToLSP !== undefined) {
 			// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
 			vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
 		} else {
@@ -620,7 +726,7 @@ export class SquirrelDocumentProofState {
 	 * @param pos The position in the file up until which we interpret.
 	 */
 	public interpretToPosition(pos : vscode.Position, moveCursor : boolean = true) {
-		if (this.waitingForProofProcessing) {
+		if (this.commandSentToLSP !== undefined) {
 			// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
 			vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
 		} else {
@@ -630,7 +736,9 @@ export class SquirrelDocumentProofState {
 				for (let i = this.lastProcessedProofPositionHistoric.length - 1; i >= 0; --i) {
 					const pastProcessedProofPos = this.lastProcessedProofPositionHistoric.at(i);
 					if (pastProcessedProofPos === undefined) {
-						this.logError("Panic. Out of bounds in proof position historic.");
+						let errorMsg : string = "PANIC. Out of bounds in proof position historic. Please report.";
+						this.logError(errorMsg);
+						vscode.window.showErrorMessage(errorMsg);
 					} else {
 						if (pos.isBefore(pastProcessedProofPos)) {
 							++nToUndo;

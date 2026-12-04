@@ -1,7 +1,6 @@
 import * as vscode from 'vscode'; 
 import { spawn, ChildProcess } from 'child_process';
 import { TextEncoder } from "node:util";
-var ConvertANSIToHTML = require('ansi-to-html');
 
 import { SquirrelDocumentProofState } from './proofState';
 
@@ -16,8 +15,6 @@ export class LSPHandle {
   private logErrorHandle : ((msg : string) => void);
   private DEBUG_MODE;
   /* TODO should be private */proofStates : Map<string, SquirrelDocumentProofState>;
-  private foregroundWebviewColor : string;
-  private ANSItoHTMLConverter;
   constructor(
     pythonPath : string,
     LSPServerWorkDir : string,
@@ -34,13 +31,6 @@ export class LSPHandle {
     this.DEBUG_MODE = DEBUG_MODE;
 
     this.proofStates = new Map();
-
-    this.foregroundWebviewColor = "#FFF";
-    this.ANSItoHTMLConverter = new ConvertANSIToHTML({
-      fg: this.foregroundWebviewColor,
-      newline: true,
-      escapeXML: true
-    });
 
     if (this.lspProcess.stdout !== null) {
       this.lspProcess.stdout.setEncoding("utf8");
@@ -187,47 +177,20 @@ export class LSPHandle {
     }
     let proofState = this.proofStates.get(objRcvd.documentId);
     if (proofState === undefined) {
-      vscode.window.showErrorMessage("Panic: LSP server mentions a closed or nonexistent file. Please report.");
+      vscode.window.showErrorMessage("PANIC: LSP server mentions a closed or nonexistent file. Please report.");
       return;
     }
-    const moveCursor : boolean = Object.hasOwn(objRcvd, "moveCursor");
-    if (objRcvd.kind === "goal") {
-      if (Object.hasOwn(objRcvd, "resetResponses")) {
-        proofState.proofStateMain = [];
-      }
-      proofState.proofStateResponses = [];
-      proofState.proofStateMain.push(this.squirrelAsHTML(objRcvd.payload));
-      if (!(Object.hasOwn(objRcvd, "continuing"))) { // Is there some more output expected in future messages ?
-        if (!Object.hasOwn(objRcvd, "startSquirrel")) {
-          proofState.commandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
-        }
-        proofState.refreshHighlights();
-        proofState.waitingForProofProcessing = false;
-        proofState.updateProofStateInWebview();
-      }
-    } else {
-      if (Object.hasOwn(objRcvd, "resetResponses")) {
-        proofState.proofStateResponses = [];
-      }
-      // Display squirrel's response on proof panel
-      proofState.proofStateResponses.push([objRcvd.kind, this.squirrelAsHTML(objRcvd.payload)]);
-      if (!(Object.hasOwn(objRcvd, "continuing"))) {
-        if (Object.hasOwn(objRcvd, "commandFailed")) {
-          if (!Object.hasOwn(objRcvd, "startSquirrel")) {
-            proofState.commandResponseReceived(/*error = */true, /*moveCursor = */moveCursor);
-          }
-          proofState.refreshHighlights();
-          proofState.updateProofStateInWebview();
-        } else {
-          if (!Object.hasOwn(objRcvd, "startSquirrel")) {
-            proofState.commandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
-          }
-          proofState.refreshHighlights();
-          proofState.updateProofStateInWebview();
-        }
-      }
-      proofState.waitingForProofProcessing = false;
-    }
+
+    proofState.commandResponseReceived(
+      objRcvd, // TODO for debug, for now, replace afterwards
+      Object.hasOwn(objRcvd, "moveCursor"),
+      Object.hasOwn(objRcvd, "resetResponses"),
+      Object.hasOwn(objRcvd, "continuing"),
+      Object.hasOwn(objRcvd, "startSquirrel"),
+      Object.hasOwn(objRcvd, "commandFailed"),
+      objRcvd.payload,
+      objRcvd.kind
+    );
   }
 
   public LSPRecvStderr(data : string) : void {
@@ -265,35 +228,6 @@ export class LSPHandle {
         console.error(`VSquirrel: LSP server stderr: ${data}`);
       }
     }
-  }
-
-  /** Convert Squirrel's output to text suitable for HTML display */
-  private squirrelAsHTML(body : string) : string {
-    // Updating default font color to active theme
-    if (
-          (vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light
-      || vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrastLight)
-      && (this.foregroundWebviewColor === "#FFF")
-    ) {
-      this.foregroundWebviewColor = "#000";
-      this.ANSItoHTMLConverter = new ConvertANSIToHTML({
-        fg: this.foregroundWebviewColor,
-        newline: true,
-        escapeXML: true
-      });
-    } else if (
-        (vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
-      || vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast)
-      && (this.foregroundWebviewColor === "#000")
-    ) {
-      this.foregroundWebviewColor = "#FFF";
-      this.ANSItoHTMLConverter = new ConvertANSIToHTML({
-        fg: this.foregroundWebviewColor,
-        newline: true,
-        escapeXML: true
-      });
-    }
-    return this.ANSItoHTMLConverter.toHtml(body);
   }
 
   private closeProofClientSide(documentId : string, disposeWebviewPanel : boolean) : boolean {
