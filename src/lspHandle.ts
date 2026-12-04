@@ -168,61 +168,65 @@ export class LSPHandle {
   }
 
   public LSPRecvStdout(data : string) : void {
-    const objRcvd = JSON.parse(data);
-    if (Object.hasOwn(objRcvd, "method")) {
-      if (objRcvd.method === "pysquirrellsp/squirrelProofOutput") {
-        if(!(Object.hasOwn(objRcvd, "kind"))) {
-          vscode.window.showErrorMessage("Received LSP message without expected field [kind].");
-        } else {
-          if(!(Object.hasOwn(objRcvd, "documentId"))) {
-            vscode.window.showErrorMessage("Received LSP message without expected field [kind].");
-          } else {
-            let proofState = this.proofStates.get(objRcvd.documentId);
-            if (proofState === undefined) {
-              vscode.window.showErrorMessage("Panic: LSP server mentions a closed or nonexistent file.");
-            } else {
-              const moveCursor : boolean = Object.hasOwn(objRcvd, "moveCursor");
-              if (objRcvd.kind === "goal") {
-                if (Object.hasOwn(objRcvd, "resetResponses")) {
-                  proofState.proofStateMain = [];
-                }
-                proofState.proofStateResponses = [];
-                proofState.proofStateMain.push(this.squirrelAsHTML(objRcvd.payload));
-                if (!(Object.hasOwn(objRcvd, "continuing"))) {
-                  if (!Object.hasOwn(objRcvd, "startSquirrel")) {
-                    proofState.commandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
-                  }
-                  proofState.refreshHighlights();
-                  proofState.waitingForProofProcessing = false;
-                  proofState.updateProofStateInWebview();
-                }
-              } else {
-                if (Object.hasOwn(objRcvd, "resetResponses")) {
-                  proofState.proofStateResponses = [];
-                }
-                // Display squirrel's response on proof panel
-                proofState.proofStateResponses.push([objRcvd.kind, this.squirrelAsHTML(objRcvd.payload)]);
-                if (!(Object.hasOwn(objRcvd, "continuing"))) {
-                  if (Object.hasOwn(objRcvd, "commandFailed")) {
-                    if (!Object.hasOwn(objRcvd, "startSquirrel")) {
-                      proofState.commandResponseReceived(/*error = */true, /*moveCursor = */moveCursor);
-                    }
-                    proofState.refreshHighlights();
-                    proofState.updateProofStateInWebview();
-                  } else {
-                    if (!Object.hasOwn(objRcvd, "startSquirrel")) {
-                      proofState.commandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
-                    }
-                    proofState.refreshHighlights();
-                    proofState.updateProofStateInWebview();
-                  }
-                }
-                proofState.waitingForProofProcessing = false;
-              }
-            }
+    const objRcvd : any = JSON.parse(data);
+    if (!(Object.hasOwn(objRcvd, "method"))) {
+      vscode.window.showErrorMessage("Received LSP message without expected field [method]. Please report.");
+      return;
+    }
+    if (objRcvd.method !== "pysquirrellsp/squirrelProofOutput") {
+      vscode.window.showErrorMessage("Received LSP message whose [method] is not [pysquirrellsp/squirrelProofOutput]. Please report.");
+      return;
+    }
+    if(!(Object.hasOwn(objRcvd, "kind"))) {
+      vscode.window.showErrorMessage("Received LSP message without expected field [kind]. Please report.");
+      return;
+    }
+    if(!(Object.hasOwn(objRcvd, "documentId"))) {
+      vscode.window.showErrorMessage("Received LSP message without expected field [kind]. Please report.");
+      return;
+    }
+    let proofState = this.proofStates.get(objRcvd.documentId);
+    if (proofState === undefined) {
+      vscode.window.showErrorMessage("Panic: LSP server mentions a closed or nonexistent file. Please report.");
+      return;
+    }
+    const moveCursor : boolean = Object.hasOwn(objRcvd, "moveCursor");
+    if (objRcvd.kind === "goal") {
+      if (Object.hasOwn(objRcvd, "resetResponses")) {
+        proofState.proofStateMain = [];
+      }
+      proofState.proofStateResponses = [];
+      proofState.proofStateMain.push(this.squirrelAsHTML(objRcvd.payload));
+      if (!(Object.hasOwn(objRcvd, "continuing"))) { // Is there some more output expected in future messages ?
+        if (!Object.hasOwn(objRcvd, "startSquirrel")) {
+          proofState.commandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
+        }
+        proofState.refreshHighlights();
+        proofState.waitingForProofProcessing = false;
+        proofState.updateProofStateInWebview();
+      }
+    } else {
+      if (Object.hasOwn(objRcvd, "resetResponses")) {
+        proofState.proofStateResponses = [];
+      }
+      // Display squirrel's response on proof panel
+      proofState.proofStateResponses.push([objRcvd.kind, this.squirrelAsHTML(objRcvd.payload)]);
+      if (!(Object.hasOwn(objRcvd, "continuing"))) {
+        if (Object.hasOwn(objRcvd, "commandFailed")) {
+          if (!Object.hasOwn(objRcvd, "startSquirrel")) {
+            proofState.commandResponseReceived(/*error = */true, /*moveCursor = */moveCursor);
           }
+          proofState.refreshHighlights();
+          proofState.updateProofStateInWebview();
+        } else {
+          if (!Object.hasOwn(objRcvd, "startSquirrel")) {
+            proofState.commandResponseReceived(/*error = */undefined, /*moveCursor = */moveCursor);
+          }
+          proofState.refreshHighlights();
+          proofState.updateProofStateInWebview();
         }
       }
+      proofState.waitingForProofProcessing = false;
     }
   }
 
