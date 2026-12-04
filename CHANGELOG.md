@@ -1,7 +1,9 @@
 # Change Log
 
-## [???]
-- Update grammar for syntax highlighting
+## [0.8.0]
+- Update grammar for syntax highlighting.
+- Fix bug with error highlighting: before, if two consecutive `nextProof` (e.g. on an `include` command) resulted in first an error, and then a valid command, highlighting of error stayed.
+- Fix bug displaying system declaration in yellow/orange as a warning. 
 
 ## [0.7.5]
 - Fix include bug: now fetch includes in current workspace too (in addition to /path/to/squirrel/theories folder). If no workspace is active, defaults to the extension path (may changed in future update).
