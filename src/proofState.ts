@@ -367,9 +367,9 @@ export class SquirrelDocumentProofState {
 		.start {
 			color: ${CSSColorStart};
 		}
-		.warning {
-			color: ${CSSColorWarning};
-		}
+		// .warning {
+		// 	color: ${CSSColorWarning};
+		// }
 		.error {
 			${CSSColorError}
 		}
