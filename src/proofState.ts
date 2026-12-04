@@ -212,7 +212,7 @@ export class SquirrelDocumentProofState {
 				this.endProofPosition = this.lastProcessedProofPosition;
 			} else {
 				if (this.lastProcessingProofPosition.isBefore(this.lastProcessedProofPosition)) {
-					this.logError("PANIC invariant on positions");
+					this.logError("Invariant on positions not respected: lastProcessedProofPosition ≮ lastProcessingProofPosition. Please report.");
 					this.endProofPosition = this.lastProcessedProofPosition;
 				} else {
 					this.endProofPosition = this.lastProcessingProofPosition;
@@ -220,10 +220,10 @@ export class SquirrelDocumentProofState {
 			}
 		} else {
 			if (this.lastProcessingProofPosition !== undefined) {
-				this.logError("PANIC invariant on positions ");
+				this.logError("PANIC invariant on positions not respected: lastProcessingProofPosition is undefined. Please report.");
 			} else {
 				if (this.lastErrorProofPosition.isBefore(this.lastProcessedProofPosition)) {
-					this.logError("PANIC invariant on positions");
+					this.logError("PANIC invariant on positions not respected: lastProcessedProofPosition ≮ lastErrorProofPosition. Please report.");
 					this.endProofPosition = this.lastProcessedProofPosition;
 				} else {
 					this.endProofPosition = this.lastErrorProofPosition;
@@ -504,6 +504,9 @@ export class SquirrelDocumentProofState {
 					// Move cursor to the end of processing proof, and scroll if needed
 					this.moveCursorToEnd();
 				} else {
+					if (this.lastErrorProofPosition !== undefined) {
+						this.updateLastErrorProofPosition(undefined);
+					}
 					this.updateLastProcessedProofPosition(newLastPos);
 					this.addAdmitRanges(admitRanges);
 					this.addAbortRanges(abortRanges);
