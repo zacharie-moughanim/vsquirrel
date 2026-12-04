@@ -670,11 +670,6 @@ export class SquirrelDocumentProofState {
 	/** nextProof() sends to the LSP server the command between [this.lastProcessedProofPosition] and the position of the next dot (out of comment).
 	 */
 	public nextProof() {
-		// if (this.waitingForProofProcessing()) {
-		// 	// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
-		// 	vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
-		// 	return;
-		// }
 		// Searching command between the last position of the proof to next dot.
 		// The last position may be `lastProcessedProofPosition` or `lastProcessingProofPosition` if the latter is defined.
 		let fromPos : vscode.Position = this.lastProcessedProofPosition;
@@ -685,13 +680,14 @@ export class SquirrelDocumentProofState {
 		const nextDotPosition : vscode.Position | nextDotError = findNextDot(this.editor.document, fromPos);
 		if (nextDotPosition === nextDotError.noDot) {
 			vscode.window.showErrorMessage("VSquirrel: No dot to get the proof to in the remaining of the document.");
+			return;
 		} else if (nextDotPosition === nextDotError.invalidComment) {
 			vscode.window.showErrorMessage("VSquirrel: Invalid closing comment before next dot.");
-		} else {
-			const cmdRange : vscode.Range = new vscode.Range(this.lastProcessedProofPosition, nextDotPosition);
-			const bufferProof : string = this.editor.document.getText(cmdRange);
-			this.processCommands([[bufferProof, cmdRange]]);
+			return;
 		}
+		const cmdRange : vscode.Range = new vscode.Range(this.lastProcessedProofPosition, nextDotPosition);
+		const bufferProof : string = this.editor.document.getText(cmdRange);
+		this.processCommands([[bufferProof, cmdRange]]);
 	}
 
 	/**
