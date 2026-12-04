@@ -62,5 +62,4 @@ The two following highlighting can be disabled [in the settings](#extension-sett
 
 - Using the `undo` command directly in a file (e.g. writing `undo 3.` and processing this command via VSquirrel) may lead to errors, for a safe execution, use only `VSquirrel Prover: Undo last proof command` provided by VSquirrel.
 - Text colors (for squirrel's response in webview) are hard-coded (with variant for dark/light theme).
-- Only one command can be in processing at a time, for now.
-- Squirrel has a HTML export, though not directly accessible via the CLI in interactive mode, whereas the extension transforms the prompt output of squirrel into HTML.
+- The LSP always process commands in order, even if some very time-consuming commands are used, and then the corresponding file is closed, they will have to terminate before processing another command.

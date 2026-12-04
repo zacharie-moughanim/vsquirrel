@@ -1,8 +1,10 @@
 # Change Log
 
-## []
+## [1.0.0]
 
 - Fix fatal bug 'Received response while no command sent' resulting in a desynchronization between visual proof state in the editor and actual proof state within the squirrel instance.
+- Lift restriction on proof execution: a user can now process several commands at a time by repeatedly using `nextProof`, even when the last command is not done processing.
+- Lift the same restriction for `interpretToDot` (also lifted when combining the two commands).
 
 ## [0.8.0]
 - Update grammar for syntax highlighting.
