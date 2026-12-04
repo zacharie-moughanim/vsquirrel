@@ -215,7 +215,7 @@ export class SquirrelDocumentProofState {
 	private waitingForProofProcessing() : boolean {
 		return (this.commandSentToLSP !== undefined);
 	}
-	/// Positions setters and modifiers.
+	/// Positions setters, modifiers and getters.
 
 	public refreshEndProofPosition() {
 		if (this.lastErrorProofPosition === undefined) {
@@ -337,6 +337,15 @@ export class SquirrelDocumentProofState {
 
 	public addAdmitRanges(admitRanges : vscode.Range[]) {
 		this.admitRanges.push(...admitRanges);
+	}
+	/** Returns position from which the next command to process must start. */
+	private getPositionFromWhichToProcess() : vscode.Position {
+		let fromPos : vscode.Position = this.lastProcessedProofPosition;
+		let processingPos : vscode.Position | undefined = this.lastProcessingProofPosition;
+		if (processingPos !== undefined) {
+			fromPos = processingPos;
+		}
+		return fromPos;
 	}
 
 	/// CURSOR 
@@ -670,13 +679,7 @@ export class SquirrelDocumentProofState {
 	/** nextProof() sends to the LSP server the command between [this.lastProcessedProofPosition] and the position of the next dot (out of comment).
 	 */
 	public nextProof() {
-		// Searching command between the last position of the proof to next dot.
-		// The last position may be `lastProcessedProofPosition` or `lastProcessingProofPosition` if the latter is defined.
-		let fromPos : vscode.Position = this.lastProcessedProofPosition;
-		let processingPos : vscode.Position | undefined = this.lastProcessingProofPosition;
-		if (processingPos !== undefined) {
-			fromPos = processingPos;
-		}
+		let fromPos : vscode.Position = this.getPositionFromWhichToProcess();
 		const nextDotPosition : vscode.Position | nextDotError = findNextDot(this.editor.document, fromPos);
 		if (nextDotPosition === nextDotError.noDot) {
 			vscode.window.showErrorMessage("VSquirrel: No dot to get the proof to in the remaining of the document.");
@@ -685,7 +688,7 @@ export class SquirrelDocumentProofState {
 			vscode.window.showErrorMessage("VSquirrel: Invalid closing comment before next dot.");
 			return;
 		}
-		const cmdRange : vscode.Range = new vscode.Range(this.lastProcessedProofPosition, nextDotPosition);
+		const cmdRange : vscode.Range = new vscode.Range(fromPos, nextDotPosition);
 		const bufferProof : string = this.editor.document.getText(cmdRange);
 		this.processCommands([[bufferProof, cmdRange]]);
 	}
@@ -695,8 +698,7 @@ export class SquirrelDocumentProofState {
 	 */
 	public undoProof() {
 		if (this.waitingForProofProcessing()) {
-			// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
-			vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
+			vscode.window.showErrorMessage("VSquirrel: Wait for all commands to be processed before undoing.");
 			return;
 		}
 		// If the last command resulted in an error, it is not to undo since it did not produce any result.
@@ -722,13 +724,13 @@ export class SquirrelDocumentProofState {
 	 * @param pos The position in the file up until which we interpret.
 	 */
 	public interpretToPosition(pos : vscode.Position, moveCursor : boolean = true) {
-		if (this.waitingForProofProcessing()) {
-			// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
-			vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
-			return;
-		}
 		// If the position is before the last processed point, we undo some commands, otherwise we process some more commands.
-		if (pos.isBefore(this.lastProcessedProofPosition)) {
+		// let fromPos : vscode.Position = this.getPositionFromWhichToProcess();
+		if (pos.isBefore(this.endProofPosition)) {
+			if (this.waitingForProofProcessing()) {
+				vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed before undoing.");
+				return;
+			}
 			let nToUndo : number = 0;
 			for (let i = this.lastProcessedProofPositionHistoric.length - 1; i >= 0; --i) {
 				const pastProcessedProofPos = this.lastProcessedProofPositionHistoric.at(i);
@@ -746,6 +748,7 @@ export class SquirrelDocumentProofState {
 			}
 			this.undoCommands(nToUndo, moveCursor);
 		} else {
+			let fromPos : vscode.Position = this.getPositionFromWhichToProcess();
 			let preTargetDotPos : vscode.Position | undefined = findPrevDot(this.editor.document, pos);
 			let targetDotPos : vscode.Position;
 			if (preTargetDotPos === undefined) {
@@ -753,13 +756,14 @@ export class SquirrelDocumentProofState {
 			} else {
 				targetDotPos = preTargetDotPos;
 			}
-			if (!targetDotPos.isEqual(this.lastProcessedProofPosition)) {
-				// Iterating over the range lastProcessedProofPosition..targetDotPos, and recording all commands seen in array `commands`
+			if (!targetDotPos.isEqual(fromPos)) {
+				// Iterating over the range fromPos..targetDotPos, and recording all commands seen in array `commands`
+				// TODO merge this chunk of code, and `findNext/PrevDot`, by a generic scanning function
 				let commands : [string, vscode.Range][] = [];
 				let prevChar : string;
 				let curChar : string = "";
-				let lastCommandBeginningPos : vscode.Position = this.lastProcessedProofPosition;
-				let curPos : vscode.Position = this.lastProcessedProofPosition;
+				let lastCommandBeginningPos : vscode.Position = fromPos;
+				let curPos : vscode.Position = fromPos;
 				let nextPos : vscode.Position | undefined;
 				let withinComment : boolean = false;
 				do {
