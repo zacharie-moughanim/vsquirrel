@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 
 var ConvertANSIToHTML = require('ansi-to-html');
-import { string_of_position, string_of_positions, unpack } from './utils';
+import { string_of_position, string_of_positions, unpack, please_report_message } from './utils';
 import {
 	nextCharacterPosition,
 	prevCharacterPosition,
@@ -13,6 +13,8 @@ import {
 	substringSearchWithPosition
 } from './documentNavigation';
 import { error } from 'node:console';
+
+var idMsg : number = 0;
 
 /// PROOFS STATE
 
@@ -221,7 +223,7 @@ export class SquirrelDocumentProofState {
 				this.endProofPosition = this.lastProcessedProofPosition;
 			} else {
 				if (this.lastProcessingProofPosition.isBefore(this.lastProcessedProofPosition)) {
-					let errorMsg : string = "PANIC. Invariant on positions not respected: lastProcessedProofPosition ≮ lastProcessingProofPosition. Please report.";
+					let errorMsg : string = `PANIC. Invariant on positions not respected: lastProcessedProofPosition ≮ lastProcessingProofPosition. ${please_report_message("ext")}`;
 					this.logError(errorMsg);
 					vscode.window.showErrorMessage(errorMsg);
 					this.endProofPosition = this.lastProcessedProofPosition;
@@ -231,12 +233,12 @@ export class SquirrelDocumentProofState {
 			}
 		} else {
 			if (this.lastProcessingProofPosition !== undefined) {
-				let errorMsg : string = "PANIC. invariant on positions not respected: lastProcessingProofPosition is undefined. Please report.";
+				let errorMsg : string = `PANIC. invariant on positions not respected: lastProcessingProofPosition is undefined. ${please_report_message("ext")}`;
 				this.logError(errorMsg);
 				vscode.window.showErrorMessage(errorMsg);
 			} else {
 				if (this.lastErrorProofPosition.isBefore(this.lastProcessedProofPosition)) {
-				let errorMsg : string = "PANIC. invariant on positions not respected: lastProcessedProofPosition ≮ lastErrorProofPosition. Please report.";
+				let errorMsg : string = `PANIC. invariant on positions not respected: lastProcessedProofPosition ≮ lastErrorProofPosition. ${please_report_message("ext")}`;
 					this.logError(errorMsg);
 					vscode.window.showErrorMessage(errorMsg);
 					this.endProofPosition = this.lastProcessedProofPosition;
@@ -285,7 +287,7 @@ export class SquirrelDocumentProofState {
 			this.lastProcessedProofPositionHistoric.pop();
 			const posToRestore = this.lastProcessedProofPositionHistoric.at(-1);
 			if (posToRestore === undefined) {
-				let errorMsg : string = "PANIC. This is supposed to be deadcode, internally useful for typing. Please report.";
+				let errorMsg : string = `PANIC. This is supposed to be deadcode, internally useful for typing. ${please_report_message("ext")}`;
 				this.logError(errorMsg);
 				vscode.window.showErrorMessage(errorMsg);
 			} else {
@@ -307,7 +309,7 @@ export class SquirrelDocumentProofState {
 	 */
 	public undoPositions() {
 		if (this.lastProcessingProofPosition !== undefined) {
-			let errorMsg : string = "PANIC. Trying to undo positions while a command is in processing. Please Report.";
+			let errorMsg : string = `PANIC. Trying to undo positions while a command is in processing. ${please_report_message("ext")}`;
 			this.logError(errorMsg);
 			vscode.window.showErrorMessage(errorMsg);
 		} else {
@@ -318,7 +320,7 @@ export class SquirrelDocumentProofState {
 				this.lastErrorProofPosition = undefined;
 				this.endProofPosition = this.lastProcessedProofPosition;
 			} else {
-				let errorMsg : string = "PANIC. Invariant on positions is not respected. Please Report.";
+				let errorMsg : string = `PANIC. Invariant on positions is not respected. ${please_report_message("ext")}`;
 				this.logError(errorMsg);
 				vscode.window.showErrorMessage(errorMsg);
 			}
@@ -495,11 +497,17 @@ export class SquirrelDocumentProofState {
 		} else {
 			const mayNextCommand : commandWaitingForProcessingData | undefined = this.commandsWaitingQueue.dequeue();
 			if (mayNextCommand === undefined) {
-				let errorMsg : string = "PANIC. Internal error. Please report.";
+				let errorMsg : string = `PANIC. Internal error. ${please_report_message("ext")}`;
 				this.logError(errorMsg);
 				vscode.window.showErrorMessage(errorMsg);
 			} else {
 				const nextCommand : string = mayNextCommand.command;
+
+				// TODO remove between here and...
+				idMsg += 1;
+				this.logError(`id: ${idMsg}\n${nextCommand}`);
+				// TODO ... there
+
 				this.send({method: "pysquirrellsp/proofCommand", proofCommand: nextCommand, documentId: this.editor.document.fileName});
 				if (this.highlightAbort && this.highlightAdmit) {
 					let mayAdmitAbortRanges : vscode.Range[][] = substringSearchWithPosition(nextCommand, mayNextCommand.startPos, ["admit", "Abort"]);
@@ -548,7 +556,7 @@ export class SquirrelDocumentProofState {
 	 */
 	private undoCommands(n : number = 1, moveCursor : boolean = true) {
 		if (this.waitingForProofProcessing()) { // Is actually a double-check, each call already ensures beforehand that this.waitingForProcessing is false
-			let errorMsg : string = "PANIC. `undoCommands` has been called while a command is currently sending to LSP. Please report.";
+			let errorMsg : string = `PANIC. trying to undo commands while a command is currently sending to LSP. ${please_report_message("ext")}`;
 			this.logError(errorMsg);
 			vscode.window.showErrorMessage(errorMsg);
 		} else {
@@ -572,7 +580,7 @@ export class SquirrelDocumentProofState {
 	public proofCommandResponseReceived(error : boolean = false, moveCursor : boolean = false) : void {
 		const mayCorrespondingCommand : [vscode.Position, [vscode.Range[], vscode.Range[]]] | number | undefined = this.commandSentToLSP;
 		if (mayCorrespondingCommand === undefined) {
-			let errorMsg : string = "PANIC. Received response to a command while no command was sent. Please report.";
+			let errorMsg : string = `PANIC. Received response to a command while no command was sent. ${please_report_message("ext")}`;
 			this.logError(errorMsg);
 			vscode.window.showErrorMessage(errorMsg);
 			return;
@@ -662,11 +670,11 @@ export class SquirrelDocumentProofState {
 	/** nextProof() sends to the LSP server the command between [this.lastProcessedProofPosition] and the position of the next dot (out of comment).
 	 */
 	public nextProof() {
-		if (this.waitingForProofProcessing()) {
-			// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
-			vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
-			return;
-		}
+		// if (this.waitingForProofProcessing()) {
+		// 	// TODO authorizing the processing of several command may lead to errors, for now let's keep that and see if we can lift the restriction in the future. 
+		// 	vscode.window.showErrorMessage("VSquirrel: Wait for last command to be processed."); // TODOTODO
+		// 	return;
+		// }
 		// Searching command between the last position of the proof to next dot.
 		// The last position may be `lastProcessedProofPosition` or `lastProcessingProofPosition` if the latter is defined.
 		let fromPos : vscode.Position = this.lastProcessedProofPosition;
@@ -729,7 +737,7 @@ export class SquirrelDocumentProofState {
 			for (let i = this.lastProcessedProofPositionHistoric.length - 1; i >= 0; --i) {
 				const pastProcessedProofPos = this.lastProcessedProofPositionHistoric.at(i);
 				if (pastProcessedProofPos === undefined) {
-					let errorMsg : string = "PANIC. Out of bounds in proof position historic. Please report.";
+					let errorMsg : string = `PANIC. Out of bounds in proof position historic. ${please_report_message("ext")}`;
 					this.logError(errorMsg);
 					vscode.window.showErrorMessage(errorMsg);
 				} else {

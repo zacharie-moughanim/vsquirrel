@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { spawn, ChildProcess } from 'child_process';
 import { TextEncoder } from "node:util";
 
+import { please_report_message } from "./utils";
 import { SquirrelDocumentProofState } from './proofState';
 
 /** A LSPHandle instance manages a LSP process and all proof states currently
@@ -160,24 +161,24 @@ export class LSPHandle {
   public LSPRecvStdout(data : string) : void {
     const objRcvd : any = JSON.parse(data);
     if (!(Object.hasOwn(objRcvd, "method"))) {
-      vscode.window.showErrorMessage("Received LSP message without expected field [method]. Please report.");
+      vscode.window.showErrorMessage(`Received LSP message without expected field [method]. ${please_report_message("lsp")}`);
       return;
     }
     if (objRcvd.method !== "pysquirrellsp/squirrelProofOutput") {
-      vscode.window.showErrorMessage("Received LSP message whose [method] is not [pysquirrellsp/squirrelProofOutput]. Please report.");
+      vscode.window.showErrorMessage(`Received LSP message whose [method] is not [pysquirrellsp/squirrelProofOutput]. ${please_report_message("lsp")}`);
       return;
     }
     if(!(Object.hasOwn(objRcvd, "kind"))) {
-      vscode.window.showErrorMessage("Received LSP message without expected field [kind]. Please report.");
+      vscode.window.showErrorMessage(`Received LSP message without expected field [kind]. ${please_report_message("lsp")}`);
       return;
     }
     if(!(Object.hasOwn(objRcvd, "documentId"))) {
-      vscode.window.showErrorMessage("Received LSP message without expected field [kind]. Please report.");
+      vscode.window.showErrorMessage(`Received LSP message without expected field [kind]. ${please_report_message("lsp")}`);
       return;
     }
     let proofState = this.proofStates.get(objRcvd.documentId);
     if (proofState === undefined) {
-      vscode.window.showErrorMessage("PANIC: LSP server mentions a closed or nonexistent file. Please report.");
+      vscode.window.showErrorMessage(`PANIC: LSP server mentions a closed or nonexistent file. ${please_report_message("lsp")}`);
       return;
     }
 

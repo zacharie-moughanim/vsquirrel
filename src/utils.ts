@@ -33,3 +33,15 @@ export function unpack<T>(x : T | undefined, def : T) : T {
     return x;
   }
 }
+
+/** Get please report message:
+ * - if `source` is "lsp", add link to LSP repository;
+ * - if `source` is "extension", add link to extension repository.
+ */
+export function please_report_message(source : string) : string {
+  if (source.toLowerCase().trim() === "lsp") {
+    return "Please report: https://github.com/zacharie-moughanim/pysquirrel-prover-lsp/issues";
+  } else {
+    return "Please report: https://github.com/zacharie-moughanim/vsquirrel/issues";
+  }
+}

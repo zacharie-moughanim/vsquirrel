@@ -5,7 +5,6 @@ import { debug } from 'console';
 
 import { SquirrelDocumentProofState } from './proofState';
 import { LSPHandle } from './lspHandle';
-import { text } from 'stream/consumers';
 
 // Whether to display debug messages
 const DEBUG_MODE : boolean = false;
